@@ -226,6 +226,39 @@ class ParseTable(unittest.TestCase):
         self.assertEqual(data[0]["Total"], 3.0)
         self.assertEqual(data[1]["Total"], 9.0)
 
+    def test_missing_tracked_fund_column_raises(self):
+        """17 Dec 2026: ARKB became TBIT and its header vanished.
+
+        Read as ``None`` on every row, the missing column left no day complete
+        and every BTC window went n/a without an error anywhere.
+        """
+        html = (
+            "<table>"
+            "<thead><tr><th>Date</th><th>AAA</th><th>Total</th></tr></thead>"
+            "<tbody><tr>" + _cells("01 Jan 2026", "1.0", "3.0") + "</tr></tbody>"
+            "</table>"
+        )
+        with self.assertRaisesRegex(ValueError, "no BBB column"):
+            ff.parse_table(html, CFG)
+
+    def test_btc_funds_match_farsides_current_header(self):
+        """Every tracked BTC fund resolves against the header Farside serves."""
+        header = (
+            "Date IBIT FBTC BITB TBIT BTCO EZBC BRRR HODL BTCW MSBT GBTC BTC Total"
+        ).split()
+        vals = ["1.0"] * (len(header) - 2) + ["12.0"]
+        html = (
+            "<table><thead><tr>"
+            + "".join(f"<th>{h}</th>" for h in header)
+            + "</tr></thead><tbody><tr>"
+            + _cells("16 Dec 2026", *vals)
+            + "</tr></tbody></table>"
+        )
+        cfg = {**ff.ASSETS["btc"], "asset": "btc"}
+        [day] = ff.parse_table(html, cfg)
+        self.assertNotIn(None, [day[f] for f in cfg["funds"]])
+        self.assertEqual(ff.summarize([day], cfg)["days_complete"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

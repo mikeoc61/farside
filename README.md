@@ -300,7 +300,10 @@ when it exceeds 120% (other funds net-offset it, leaving a small residual), and
    start with a `D MMM YYYY` date, builds a header→column-index map, and reads
    per-fund flows. A genuine `0.0` flow is kept as `0.0`; a not-yet-published
    cell (Farside renders it as `-` or blank) becomes `None`, so a pending fund
-   is never coerced into a zero.
+   is never coerced into a zero. A tracked fund with no column at all (a
+   renamed or delisted ticker, as when ARKB became TBIT) raises instead, so it
+   surfaces as a `stale` payload with an `error` rather than as a fund that
+   never reports.
 3. **Summarize** (`summarize`) — computes each window's nets, streak, and age over
    *fully-reported* days only (`complete` = every tracked fund non-`None`). A
    day with all funds still blank is dropped by `_reported()` and flagged

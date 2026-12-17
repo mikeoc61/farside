@@ -59,7 +59,9 @@ ASSETS = {
         "url": "https://farside.co.uk/btc/",
         "all_data": "https://farside.co.uk/bitcoin-etf-flow-all-data/",
         "lead": "IBIT",
-        "funds": ("IBIT", "FBTC", "ARKB", "GBTC"),
+        # TBIT is 21Shares' fund, ARKB until 15 Dec 2026; Farside relabelled
+        # the column's whole history, so no ARKB header remains to match.
+        "funds": ("IBIT", "FBTC", "TBIT", "GBTC"),
     },
     "eth": {
         "url": "https://farside.co.uk/eth/",
@@ -223,11 +225,12 @@ def parse_table(html, cfg):
     Returns:
         A list of per-day dicts in document order, each shaped as
         ``{"date": "26 Jun 2026", <lead>: -444.5, ..., "Total": -444.5}``.
-        Missing cells for a wanted column are ``None``.
+        A blank or ``-`` cell is ``None``.
 
     Raises:
         ValueError: If no table matching the expected schema is found (e.g. the
-            site layout changed).
+            site layout changed), or if the flow table lacks a column for one of
+            the asset's tracked funds (e.g. a ticker was renamed).
     """
     from bs4 import BeautifulSoup
 
@@ -258,6 +261,17 @@ def parse_table(html, cfg):
                     colmap[text] = idx
         if lead not in colmap or "Total" not in colmap:
             continue
+        # A tracked fund missing from the header must fail loudly. Read as
+        # ``None`` on every row it looks like a fund that has not reported yet,
+        # so no day is ever complete and every metric goes quietly empty --
+        # which is how ARKB's rename to TBIT surfaced. Raising sends the caller
+        # to its stale fallback with this message as the ``error``.
+        missing = [f for f in cfg["funds"] if f not in colmap]
+        if missing:
+            raise ValueError(
+                f"flow table has no {', '.join(missing)} column -- "
+                "a tracked fund was renamed or delisted; update ASSETS"
+            )
         data = []
         for cells in rows[first_data:]:
             if cells and DATE_RE.match(cells[0]):
